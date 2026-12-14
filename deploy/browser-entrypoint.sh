@@ -4,6 +4,14 @@ set -eu
 profile_dir=${BROWSER_PROFILE_DIR:-/tmp/browser-profile}
 mkdir -p "$profile_dir"
 
+if [ "${BROWSER_ENABLE_UBLOCK_ORIGIN_LITE:-0}" = "1" ]; then
+  # Chromium writes its compiled rules next to the unpacked extension.
+  extension_dir=/tmp/remote-browser-ublock-origin-lite
+  mkdir -p "$extension_dir"
+  cp -R /opt/remote-browser/ublock-origin-lite/. "$extension_dir/"
+  set -- "--load-extension=$extension_dir" "$@"
+fi
+
 # Current Chromium releases bind the DevTools listener to loopback even when given
 # --remote-debugging-address. Forward a separate container-only port for the gateway; Compose
 # still publishes no CDP port on the host.

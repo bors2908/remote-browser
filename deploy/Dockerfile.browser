@@ -1,3 +1,14 @@
+FROM debian:bookworm-slim AS ublock-origin-lite
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+ADD --checksum=sha256:6e2ed87cd6b6eb7570105260a705dd365a7ce082f7087bc52997b530b5d1f13c \
+    https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1210.1510/uBOLite_2026.1210.1510.chromium.zip /tmp/ublock-origin-lite.zip
+RUN unzip -q /tmp/ublock-origin-lite.zip -d /extension \
+    && test -f /extension/manifest.json
+
 FROM debian:bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -26,6 +37,7 @@ RUN apt-get update \
     && install -d -o browser -g browser /opt/remote-browser
 
 COPY --chown=browser:browser deploy/browser-entrypoint.sh /opt/remote-browser/browser-entrypoint.sh
+COPY --from=ublock-origin-lite /extension/ /opt/remote-browser/ublock-origin-lite/
 RUN chmod 0755 /opt/remote-browser/browser-entrypoint.sh
 
 USER 10001:10001

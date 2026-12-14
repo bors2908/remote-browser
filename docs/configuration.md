@@ -52,6 +52,12 @@ For local development outside Docker, omit `BROWSER_CDP_URL` and set:
 
 `MIRROR_E2E=1` enables test-only unauthenticated driver routes. Never use it in a deployment.
 
+## uBlock Origin Lite
+
+The browser image includes a pinned release of uBlock Origin Lite. Set
+`BROWSER_ENABLE_UBLOCK_ORIGIN_LITE=1` in the `browser` service environment to enable it.
+Chromium loads the extension each time it starts, including with a fresh profile.
+
 ## Persistent profile
 
 The default profile path is `/tmp/browser-profile` on a container tmpfs. Enable persistence only
