@@ -15,6 +15,7 @@ import type {
   preHandlerHookHandler,
 } from "fastify";
 import { lookup as dnsLookup } from "node:dns/promises";
+import { validateHeaderName, validateHeaderValue } from "node:http";
 import { isIP } from "node:net";
 
 import type { AssetCache, CachedAsset } from "./cache";
@@ -209,12 +210,30 @@ function applyResponse(
   headers: Record<string, string | string[]>,
 ): void {
   reply.code(statusCode);
+  let invalidCacheControl = false;
   for (const [name, value] of Object.entries(headers)) {
-    if (!HOP_BY_HOP_HEADERS.has(name.toLowerCase())) reply.header(name, value);
+    const key = name.toLowerCase();
+    if (HOP_BY_HOP_HEADERS.has(key)) continue;
+    try {
+      validateHeaderName(name);
+      for (const part of Array.isArray(value) ? value : [value]) validateHeaderValue(name, part);
+    } catch {
+      // CDP can return values that Node rejects when the streamed response writes its headers.
+      if (key === "cache-control") invalidCacheControl = true;
+      continue;
+    }
+    reply.header(name, value);
   }
+
+  if (invalidCacheControl) {
+    reply.header("cache-control", "private, no-store");
+    return;
+  }
+
   // Font bytes are content-addressed by their sealed source URL and can be retained by the
   // browser. Determine this only from the upstream Content-Type; never sniff the token URL.
-  if (isFontContentType(headerValue(headers, "content-type"))) {
+  const contentType = reply.getHeader("content-type");
+  if (isFontContentType(Array.isArray(contentType) ? contentType[0] : contentType)) {
     reply.header("cache-control", IMMUTABLE_FONT_CACHE_CONTROL);
   }
 }
@@ -222,20 +241,10 @@ function applyResponse(
 const IMMUTABLE_FONT_CACHE_CONTROL = "private, max-age=31536000, immutable";
 const FONT_CONTENT_TYPES = new Set(["font/woff2", "font/woff", "font/ttf", "font/otf"]);
 
-function headerValue(
-  headers: Record<string, string | string[]>,
-  target: string,
-): string | undefined {
-  for (const [name, value] of Object.entries(headers)) {
-    if (name.toLowerCase() !== target) continue;
-    return Array.isArray(value) ? value[0] : value;
-  }
-  return undefined;
-}
-
-function isFontContentType(value: string | undefined): boolean {
+function isFontContentType(value: string | number | undefined): boolean {
   return (
-    value !== undefined && FONT_CONTENT_TYPES.has(value.split(";", 1)[0]!.trim().toLowerCase())
+    typeof value === "string" &&
+    FONT_CONTENT_TYPES.has(value.split(";", 1)[0]!.trim().toLowerCase())
   );
 }
 

@@ -194,4 +194,53 @@ describe("asset route policy boundary", () => {
     expect(response.headers["cache-control"]).toBeUndefined();
     await app.close();
   });
+
+  it.each([200, 206])(
+    "streams a %s response with invalid upstream headers removed",
+    async (statusCode) => {
+      const app = Fastify();
+      const serverKey = randomBytes(32);
+      const fetch = vi.fn<AssetFetcher["fetch"]>(async () => ({
+        statusCode,
+        headers: {
+          "content-type": "image/webp",
+          "cache-control": ["private", "max-age=0\u0100"],
+          "invalid header name": "ignored",
+          "x-upstream": "kept",
+        },
+        body: Readable.from(["image"]),
+        lane: "cdp",
+      }));
+      const dir = await mkdtemp(join(tmpdir(), "mirror-asset-route-test-"));
+      dirs.push(dir);
+      registerAssetRoutes(app, {
+        serverKey,
+        cache: createAssetCache(dir),
+        fetcher: { fetch },
+        lookup: async () => [{ address: "203.0.113.8", family: 4 }],
+      });
+      const token = sealAssetToken(
+        { url: "https://public.example/image", sessionId: "session-a", tabId: "tab-a" },
+        serverKey,
+      );
+      const options = {
+        method: "GET" as const,
+        url: `/s/session-a/a/${token}`,
+        ...(statusCode === 206 ? { headers: { range: "bytes=0-4" } } : {}),
+      };
+
+      try {
+        for (const response of [await app.inject(options), await app.inject(options)]) {
+          expect(response.statusCode).toBe(statusCode);
+          expect(response.body).toBe("image");
+          expect(response.headers["cache-control"]).toBe("private, no-store");
+          expect(response.headers["invalid header name"]).toBeUndefined();
+          expect(response.headers["x-upstream"]).toBe("kept");
+        }
+        expect(fetch).toHaveBeenCalledTimes(statusCode === 200 ? 1 : 2);
+      } finally {
+        await app.close();
+      }
+    },
+  );
 });
