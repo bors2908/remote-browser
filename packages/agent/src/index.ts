@@ -176,6 +176,8 @@ function createMainWorldBridge(config: AgentBridgeConfig): MainWorldBridge {
   emitter.emit({ kind: "hello", docId, url: location.href, isTop, ts: Date.now() });
 
   record({
+    // Let the viewer render before images and third-party frames finish loading.
+    recordAfter: "DOMContentLoaded",
     recordCrossOriginIframes: true,
     recordCanvas,
     ...(recordCanvas
